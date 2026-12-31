@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VEGA — 4K 60fps</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: #000;
+    overflow: hidden;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    color: #bff3ff;
+  }
+
+  /* ---------- video layer ---------- */
+  .stage { position: fixed; inset: 0; }
+  video {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    object-fit: cover;
+    object-position: center;
+    display: block;
+    background: #000;
+  }
+
+  /* ---------- hologram overlay ---------- */
+  .holo {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  /* scanline + vignette atmosphere */
+  .holo::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 3px,
+        rgba(80, 200, 255, 0.03) 3px,
+        rgba(80, 200, 255, 0.03) 4px
+      );
+    mix-blend-mode: screen;
+  }
+  .holo::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(120% 90% at 50% 45%, transparent 55%, rgba(4, 2, 12, 0.55) 100%);
+  }
+
+  /* corner brackets — HUD frame */
+  .hud-corner {
+    position: absolute;
+    width: 54px;
+    height: 54px;
+    border: 2px solid rgba(90, 220, 255, 0.7);
+    filter: drop-shadow(0 0 6px rgba(90, 220, 255, 0.8));
+  }
+  .hud-corner.tl { top: 18px; left: 18px; border-right: none; border-bottom: none; }
+  .hud-corner.tr { top: 18px; right: 18px; border-left: none; border-bottom: none; }
+  .hud-corner.bl { bottom: 18px; left: 18px; border-right: none; border-top: none; }
+  .hud-corner.br { bottom: 18px; right: 18px; border-left: none; border-top: none; }
+
+  .hud-title {
+    position: absolute;
+    top: 30px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 13px;
+    letter-spacing: 0.55em;
+    text-transform: uppercase;
+    color: rgba(160, 235, 255, 0.85);
+    text-shadow: 0 0 12px rgba(90, 220, 255, 0.9);
+    white-space: nowrap;
+  }
+  .hud-title small {
+    display: block;
+    text-align: center;
+    font-size: 9px;
+    letter-spacing: 0.3em;
+    color: rgba(140, 220, 255, 0.5);
+    margin-top: 4px;
+  }
+
+  /* ---------- button cluster ---------- */
+  .cluster {
+    position: absolute;
+    left: 50%;
+    bottom: 9%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: clamp(10px, 2.5vw, 26px);
+    perspective: 800px;
+    pointer-events: auto;
+  }
+
+  .holo-btn {
+    position: relative;
+    width: clamp(84px, 12vw, 128px);
+    height: clamp(84px, 12vw, 128px);
+    border-radius: 18px;
+    border: 1px solid rgba(110, 230, 255, 0.55);
+    background:
+      linear-gradient(160deg, rgba(60, 200, 255, 0.14), rgba(120, 60, 255, 0.10) 55%, rgba(20, 240, 255, 0.16));
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    color: #d8f6ff;
+    font-size: clamp(10px, 1.4vw, 14px);
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transform-style: preserve-3d;
+    transition: transform 0.15s ease-out, box-shadow 0.25s ease, border-color 0.25s ease;
+    box-shadow:
+      0 0 18px rgba(80, 210, 255, 0.25),
+      inset 0 0 22px rgba(120, 220, 255, 0.12),
+      inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    text-shadow: 0 0 10px rgba(140, 230, 255, 0.8);
+    overflow: hidden;
+  }
+
+  /* top glass sheen */
+  .holo-btn::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(115deg,
+      rgba(255,255,255,0.28) 0%,
+      rgba(255,255,255,0.05) 28%,
+      transparent 45%);
+    pointer-events: none;
+  }
+
+  /* animated scan sweep */
+  .holo-btn::after {
+    content: "";
+    position: absolute;
+    left: -60%;
+    top: 0;
+    width: 45%;
+    height: 100%;
+    background: linear-gradient(100deg,
+      transparent,
+      rgba(180, 245, 255, 0.22),
+      transparent);
+    transform: skewX(-18deg);
+    animation: sweep 3.6s ease-in-out infinite;
+    animation-delay: calc(var(--i, 0) * 0.5s);
+    pointer-events: none;
+  }
+  @keyframes sweep {
+    0%, 55% { left: -60%; }
+    100% { left: 130%; }
+  }
+
+  .holo-btn .ico { font-size: 1.5em; filter: drop-shadow(0 0 8px rgba(120,230,255,.9)); }
+
+  .holo-btn:hover {
+    border-color: rgba(190, 250, 255, 0.95);
+    box-shadow:
+      0 0 30px rgba(110, 230, 255, 0.55),
+      inset 0 0 30px rgba(160, 235, 255, 0.22),
+      inset 0 1px 0 rgba(255, 255, 255, 0.3);
+    color: #fff;
+  }
+  .holo-btn:active { transform: translateZ(-14px) scale(0.96); }
+
+  /* primary action — bigger, warmer */
+  .holo-btn.primary {
+    width: clamp(104px, 14vw, 150px);
+    height: clamp(104px, 14vw, 150px);
+    border-color: rgba(255, 200, 110, 0.75);
+    background:
+      linear-gradient(160deg, rgba(255, 190, 90, 0.20), rgba(255, 90, 160, 0.12) 55%, rgba(140, 90, 255, 0.16));
+    color: #ffe9c4;
+    text-shadow: 0 0 12px rgba(255, 200, 120, 0.9);
+    box-shadow:
+      0 0 24px rgba(255, 170, 80, 0.35),
+      inset 0 0 26px rgba(255, 190, 100, 0.16),
+      inset 0 1px 0 rgba(255,255,255,0.22);
+  }
+  .holo-btn.primary .ico { filter: drop-shadow(0 0 10px rgba(255,200,110,.95)); }
+  .holo-btn.primary:hover {
+    border-color: rgba(255, 230, 170, 1);
+    box-shadow:
+      0 0 42px rgba(255, 180, 90, 0.65),
+      inset 0 0 34px rgba(255, 200, 120, 0.28),
+      inset 0 1px 0 rgba(255,255,255,0.35);
+  }
+
+  /* floating idle bob */
+  .holo-btn { animation: bob 4.5s ease-in-out infinite; }
+  .holo-btn:nth-child(2) { animation-delay: -1.5s; }
+  .holo-btn:nth-child(3) { animation-delay: -3s; }
+  .holo-btn:nth-child(4) { animation-delay: -0.8s; }
+  @keyframes bob {
+    0%, 100% { margin-bottom: 0; }
+    50% { margin-bottom: 10px; }
+  }
+
+  /* ---------- status readout ---------- */
+  .readout {
+    position: absolute;
+    right: 26px;
+    bottom: 26px;
+    font-size: 11px;
+    letter-spacing: 0.22em;
+    color: rgba(140, 230, 255, 0.65);
+    text-shadow: 0 0 10px rgba(90, 220, 255, 0.6);
+    text-align: right;
+    line-height: 1.9;
+    text-transform: uppercase;
+  }
+  .readout b { color: #dff8ff; font-weight: 600; }
+
+  @media (max-width: 560px) {
+    .hud-title { font-size: 10px; letter-spacing: 0.4em; }
+    .readout { display: none; }
+    .hud-corner { width: 36px; height: 36px; }
+  }
+
+  /* ---------- holo panels (button targets) ---------- */
+  .panel {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(5, 3, 15, 0.55);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+  .panel.open { display: flex; animation: panelIn .35s cubic-bezier(.2,.9,.3,1.2); }
+  @keyframes panelIn {
+    from { opacity: 0; transform: scale(0.92) translateY(20px); }
+    to   { opacity: 1; transform: scale(1) translateY(0); }
+  }
+
+  .panel-card {
+    position: relative;
+    width: min(680px, 92vw);
+    max-height: 82vh;
+    overflow-y: auto;
+    padding: 34px 38px 30px;
+    border-radius: 22px;
+    border: 1px solid rgba(110, 230, 255, 0.5);
+    background:
+      linear-gradient(165deg, rgba(30, 120, 200, 0.16), rgba(90, 40, 200, 0.14) 50%, rgba(20, 220, 255, 0.12));
+    box-shadow:
+      0 0 60px rgba(80, 210, 255, 0.3),
+      inset 0 0 50px rgba(120, 220, 255, 0.08),
+      inset 0 1px 0 rgba(255,255,255,0.15);
+    color: #d8f6ff;
+    text-shadow: 0 0 10px rgba(140, 230, 255, 0.5);
+  }
+  .panel-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(115deg, rgba(255,255,255,0.14), transparent 40%);
+    pointer-events: none;
+  }
+
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid rgba(110, 230, 255, 0.3);
+  }
+  .panel-head h2 {
+    font-size: 20px;
+    letter-spacing: 0.35em;
+    text-transform: uppercase;
+    color: #eaf9ff;
+    text-shadow: 0 0 14px rgba(90, 220, 255, 0.9);
+  }
+  .panel-head .sub {
+    font-size: 10px;
+    letter-spacing: 0.25em;
+    color: rgba(140, 220, 255, 0.55);
+    margin-top: 4px;
+    text-transform: uppercase;
+  }
+
+  .panel-close {
+    width: 38px; height: 38px;
+    border-radius: 10px;
+    border: 1px solid rgba(110, 230, 255, 0.5);
+    background: rgba(60, 190, 255, 0.10);
+    color: #bff3ff;
+    font-size: 16px;
+    cursor: pointer;
+    transition: all .2s;
+    flex-shrink: 0;
+  }
+  .panel-close:hover {
+    background: rgba(255, 90, 120, 0.25);
+    border-color: rgba(255, 120, 150, 0.8);
+    box-shadow: 0 0 18px rgba(255, 100, 140, 0.5);
+    color: #fff;
+  }
+
+  /* generic holo rows */
+  .holo-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 14px;
+    margin-bottom: 8px;
+    border-radius: 12px;
+    border: 1px solid rgba(110, 230, 255, 0.18);
+    background: rgba(60, 180, 255, 0.06);
+    transition: all .2s;
+  }
+  .holo-row:hover {
+    border-color: rgba(140, 235, 255, 0.55);
+    background: rgba(80, 200, 255, 0.12);
+    box-shadow: 0 0 16px rgba(90, 220, 255, 0.25);
+    transform: translateX(6px);
+  }
+  .holo-row .ico { font-size: 20px; filter: drop-shadow(0 0 6px rgba(120,230,255,.8)); }
+  .holo-row .name { font-size: 13px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
+  .holo-row .desc { font-size: 11px; color: rgba(160, 225, 255, 0.6); margin-top: 2px; }
+  .holo-row .val { margin-left: auto; font-size: 12px; color: #9ff0ff; white-space: nowrap; }
+
+  .stat-bar {
+    height: 6px;
+    border-radius: 3px;
+    background: rgba(110, 230, 255, 0.15);
+    overflow: hidden;
+    margin-top: 6px;
+  }
+  .stat-bar i {
+    display: block;
+    height: 100%;
+    border-radius: 3px;
+    background: linear-gradient(90deg, #37d5ff, #b06bff);
+    box-shadow: 0 0 10px rgba(90, 220, 255, 0.8);
+    width: 0;
+    transition: width 1s cubic-bezier(.2,.8,.3,1);
+  }
+  .panel.open .stat-bar i { width: var(--w); }
+
+  /* deploy sequence */
+  .deploy-panel { background: transparent; border: none; box-shadow: none; backdrop-filter: none; }
+  .deploy-panel .panel-card {
+    text-align: center;
+    border-color: rgba(255, 200, 110, 0.6);
+    background:
+      linear-gradient(165deg, rgba(255, 170, 60, 0.18), rgba(160, 60, 255, 0.16) 55%, rgba(255, 120, 60, 0.12));
+    box-shadow:
+      0 0 80px rgba(255, 170, 80, 0.4),
+      inset 0 0 60px rgba(255, 190, 100, 0.12);
+  }
+  .deploy-ring {
+    width: 130px; height: 130px;
+    margin: 0 auto 22px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 200, 110, 0.7);
+    border-top-color: transparent;
+    animation: spin 1.1s linear infinite;
+    box-shadow: 0 0 30px rgba(255, 180, 80, 0.5), inset 0 0 24px rgba(255,190,100,.2);
+    position: relative;
+  }
+  .deploy-ring::after {
+    content: "";
+    position: absolute;
+    inset: 14px;
+    border-radius: 50%;
+    border: 1px dashed rgba(255, 220, 160, 0.5);
+    animation: spin 2.4s linear infinite reverse;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .deploy-panel h2 {
+    font-size: 24px;
+    letter-spacing: .4em;
+    color: #ffe9c4;
+    text-shadow: 0 0 18px rgba(255, 200, 120, 0.9);
+  }
+  .deploy-panel p {
+    margin-top: 10px;
+    font-size: 12px;
+    letter-spacing: .2em;
+    color: rgba(255, 225, 180, 0.7);
+    text-transform: uppercase;
+  }
+  .deploy-panel .progress {
+    margin: 22px auto 0;
+    max-width: 320px;
+    height: 8px;
+    border-radius: 4px;
+    background: rgba(255, 190, 100, 0.15);
+    overflow: hidden;
+    border: 1px solid rgba(255, 200, 110, 0.4);
+  }
+  .deploy-panel .progress i {
+    display: block;
+    height: 100%;
+    width: 0;
+    background: linear-gradient(90deg, #ffb347, #ff5e8a, #b06bff);
+    box-shadow: 0 0 14px rgba(255, 180, 100, 0.9);
+    transition: width .2s linear;
+  }
+  .deploy-panel .done { display: none; }
+  .deploy-panel.done .spin-wrap { display: none; }
+  .deploy-panel.done .done { display: block; animation: panelIn .4s ease; }
+  .deploy-panel.done .done h2 { color: #9fffc8; text-shadow: 0 0 18px rgba(120,255,180,.9); }
+</style>
+</head>
+<body>
+  <main class="stage">
+    <video
+      src="vega_4k60.mp4"
+      autoplay
+      loop
+      muted
+      playsinline
+      preload="auto">
+    </video>
+  </main>
+
+  <!-- holographic HUD overlay -->
+  <div class="holo" aria-hidden="false">
+    <!-- (existing HUD content below) -->
+    <div class="hud-corner tl"></div>
+    <div class="hud-corner tr"></div>
+    <div class="hud-corner bl"></div>
+    <div class="hud-corner br"></div>
+
+    <div class="hud-title">
+      VEGA PROTOCOL
+      <small>neural combat interface v2.4</small>
+    </div>
+
+    <nav class="cluster" id="cluster">
+      <button class="holo-btn" style="--i:0"><span class="ico">⚔</span>Battle</button>
+      <button class="holo-btn primary" style="--i:1"><span class="ico">▶</span>Deploy</button>
+      <button class="holo-btn" style="--i:2"><span class="ico">✦</span>Skills</button>
+      <button class="holo-btn" style="--i:3"><span class="ico">◈</span>Store</button>
+    </nav>
+
+    <div class="readout">
+      <div>SYS.<b>ONLINE</b></div>
+      <div>PWR <b>98.4%</b></div>
+      <div>UPLINK <b>4K/60</b></div>
+    </div>
+  </div>
+
+  <!-- ===== BATTLE panel ===== -->
+  <div class="panel" id="panel-battle" role="dialog" aria-label="Battle">
+    <div class="panel-card">
+      <div class="panel-head">
+        <div>
+          <h2>Battle</h2>
+          <div class="sub">combat loadout · sector 7</div>
+        </div>
+        <button class="panel-close" data-close>✕</button>
+      </div>
+      <div class="holo-row"><span class="ico">⚔</span>
+        <div><div class="name">Void Reaver</div><div class="desc"> Legendary greatsword · +24% void dmg</div></div>
+        <span class="val">EQUIPPED</span>
+      </div>
+      <div class="holo-row"><span class="ico">🛡</span>
+        <div><div class="name">Aegis Plate</div><div class="desc"> Reactive shield · blocks 3 hits</div>
+          <div class="stat-bar"><i style="--w:82%"></i></div></div>
+        <span class="val">LV 41</span>
+      </div>
+      <div class="holo-row"><span class="ico">⚡</span>
+        <div><div class="name">Storm Charm</div><div class="desc"> Chain lightning on crit</div>
+          <div class="stat-bar"><i style="--w:64%"></i></div></div>
+        <span class="val">LV 27</span>
+      </div>
+      <div class="holo-row"><span class="ico">🧪</span>
+        <div><div class="name">Mana Vial ×3</div><div class="desc"> Restores 100 MP instantly</div></div>
+        <span class="val">×3</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== SKILLS panel ===== -->
+  <div class="panel" id="panel-skills" role="dialog" aria-label="Skills">
+    <div class="panel-card">
+      <div class="panel-head">
+        <div>
+          <h2>Skills</h2>
+          <div class="sub">ability matrix · 4 slots</div>
+        </div>
+        <button class="panel-close" data-close>✕</button>
+      </div>
+      <div class="holo-row"><span class="ico">✦</span>
+        <div><div class="name">Arcane Surge</div><div class="desc"> Nova blast · 240° arc</div>
+          <div class="stat-bar"><i style="--w:90%"></i></div></div>
+        <span class="val">Q · READY</span>
+      </div>
+      <div class="holo-row"><span class="ico">❖</span>
+        <div><div class="name">Phase Dash</div><div class="desc"> 0.4s invulnerable blink</div>
+          <div class="stat-bar"><i style="--w:70%"></i></div></div>
+        <span class="val">SHIFT · READY</span>
+      </div>
+      <div class="holo-row"><span class="ico">☄</span>
+        <div><div class="name">Meteor Call</div><div class="desc"> Targeted AoE · 8s cooldown</div>
+          <div class="stat-bar"><i style="--w:45%"></i></div></div>
+        <span class="val">E · CD 3.2s</span>
+      </div>
+      <div class="holo-row"><span class="ico">🌀</span>
+        <div><div class="name">Chrono Ward</div><div class="desc"> Slow field · 5s duration</div>
+          <div class="stat-bar"><i style="--w:58%"></i></div></div>
+        <span class="val">R · CD 12s</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== STORE panel ===== -->
+  <div class="panel" id="panel-store" role="dialog" aria-label="Store">
+    <div class="panel-card">
+      <div class="panel-head">
+        <div>
+          <h2>Store</h2>
+          <div class="sub">armory exchange · credits <b id="credits" style="color:#9ff0ff">···</b></div>
+        </div>
+        <button class="panel-close" data-close>✕</button>
+      </div>
+      <div class="holo-row"><span class="ico">⚡</span>
+        <div><div class="name">Overclock Core</div><div class="desc"> +15% attack speed · 30 days</div></div>
+        <button class="panel-close" style="width:auto;padding:8px 16px" data-buy data-item="overclock-core">2,400◈</button>
+      </div>
+      <div class="holo-row"><span class="ico">🎁</span>
+        <div><div class="name">Loot Cache Mk.II</div><div class="desc"> 3 random rare drops</div></div>
+        <button class="panel-close" style="width:auto;padding:8px 16px" data-buy data-item="loot-cache">900◈</button>
+      </div>
+      <div class="holo-row"><span class="ico">👑</span>
+        <div><div class="name">VIP Pass</div><div class="desc"> All skins + double XP · season</div></div>
+        <button class="panel-close" style="width:auto;padding:8px 16px" data-buy data-item="vip-pass">7,500◈</button>
+      </div>
+      <div class="holo-row"><span class="ico">🛠</span>
+        <div><div class="name">Repair Kit</div><div class="desc"> Restore all gear durability</div></div>
+        <button class="panel-close" style="width:auto;padding:8px 16px" data-buy data-item="repair-kit">300◈</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== DEPLOY sequence ===== -->
+  <div class="panel deploy-panel" id="panel-deploy" role="dialog" aria-label="Deploy">
+    <div class="panel-card">
+      <div class="spin-wrap">
+        <div class="deploy-ring"></div>
+        <h2>DEPLOYING</h2>
+        <p>initializing combat uplink…</p>
+        <div class="progress"><i id="deploy-bar"></i></div>
+      </div>
+      <div class="done">
+        <h2>UNIT READY</h2>
+        <p>awaiting orders, commander</p>
+      </div>
+    </div>
+  </div>
+
+<script>
+  // Pointer-tilt: buttons lean toward cursor in 3D space
+  const cluster = document.getElementById('cluster');
+  cluster.addEventListener('pointermove', (e) => {
+    const r = cluster.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    const dx = (e.clientX - cx) / window.innerWidth;
+    const dy = (e.clientY - cy) / window.innerHeight;
+    cluster.style.transform =
+      `translateX(-50%) perspective(800px) rotateY(${dx * 10}deg) rotateX(${-dy * 8}deg)`;
+  });
+  cluster.addEventListener('pointerleave', () => {
+    cluster.style.transform = 'translateX(-50%) perspective(800px)';
+  });
+
+  // Per-button micro tilt
+  cluster.querySelectorAll('.holo-btn').forEach(btn => {
+    btn.addEventListener('pointermove', (e) => {
+      const r = btn.getBoundingClientRect();
+      const rx = ((e.clientY - r.top) / r.height - 0.5) * -18;
+      const ry = ((e.clientX - r.left) / r.width - 0.5) * 22;
+      btn.style.transform = `perspective(400px) rotateX(${rx}deg) rotateY(${ry}deg) translateZ(14px)`;
+    });
+    btn.addEventListener('pointerleave', () => {
+      btn.style.transform = '';
+    });
+    btn.addEventListener('click', () => {
+      btn.animate(
+        [{ transform: 'scale(0.9)' }, { transform: 'scale(1.05)' }, { transform: 'scale(1)' }],
+        { duration: 220, easing: 'ease-out' }
+      );
+    });
+  });
+
+  // ===== panel wiring =====
+  const video = document.querySelector('video');
+  const btns = cluster.querySelectorAll('.holo-btn');
+  const targets = ['battle', 'deploy', 'skills', 'store'];
+  const panels = {};
+  targets.forEach(id => panels[id] = document.getElementById('panel-' + id));
+
+  function openPanel(id) {
+    closeAllPanels();
+    const p = panels[id];
+    p.classList.add('open');
+    if (id === 'deploy') runDeploy();
+  }
+  function closeAllPanels() {
+    Object.values(panels).forEach(p => p.classList.remove('open', 'done'));
+    const bar = document.getElementById('deploy-bar');
+    if (bar) bar.style.width = '0%';
+  }
+
+  btns.forEach((btn, i) => {
+    btn.addEventListener('click', () => openPanel(targets[i]));
+  });
+
+  // close buttons + backdrop click + ESC
+  document.querySelectorAll('[data-close]').forEach(el => {
+    if (el.hasAttribute('data-buy')) return;
+    el.addEventListener('click', closeAllPanels);
+  });
+  Object.values(panels).forEach(p => {
+    p.addEventListener('click', (e) => { if (e.target === p) closeAllPanels(); });
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAllPanels(); });
+
+  // ===== real API wiring =====
+  const creditsEl = document.getElementById('credits');
+  const fmt = n => n.toLocaleString('en-US');
+
+  async function refreshState() {
+    try {
+      const s = await (await fetch('/api/state')).json();
+      creditsEl.textContent = fmt(s.credits);
+      return s;
+    } catch {
+      creditsEl.textContent = 'OFFLINE';
+      return null;
+    }
+  }
+  refreshState();
+
+  // buy buttons → POST /api/buy
+  document.querySelectorAll('[data-buy]').forEach(b => {
+    b.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const item = b.dataset.item;
+      const label = b.textContent;
+      b.textContent = '···';
+      b.disabled = true;
+      try {
+        const res = await fetch('/api/buy', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ item }),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          creditsEl.textContent = fmt(data.credits);
+          b.textContent = '✓ DONE';
+          b.style.borderColor = 'rgba(120,255,180,.8)';
+          b.style.color = '#9fffc8';
+        } else if (res.status === 402) {
+          b.textContent = 'NO ◈';
+          b.style.borderColor = 'rgba(255,110,130,.8)';
+          b.style.color = '#ffb0c0';
+          creditsEl.textContent = fmt(data.credits);
+        } else {
+          b.textContent = 'ERR';
+        }
+      } catch {
+        b.textContent = 'OFFLINE';
+      }
+      setTimeout(() => {
+        b.textContent = label; b.disabled = false;
+        b.style.borderColor = ''; b.style.color = '';
+      }, 1600);
+    });
+  });
+
+  // deploy sequence → POST /api/deploy on completion
+  let deployTimer = null;
+  function runDeploy() {
+    const p = panels.deploy;
+    const bar = document.getElementById('deploy-bar');
+    p.classList.remove('done');
+    bar.style.width = '0%';
+    clearInterval(deployTimer);
+    let pct = 0;
+    deployTimer = setInterval(() => {
+      pct = Math.min(100, pct + Math.random() * 14 + 4);
+      bar.style.width = pct + '%';
+      if (pct >= 100) {
+        clearInterval(deployTimer);
+        setTimeout(async () => {
+          try {
+            await fetch('/api/deploy', { method: 'POST' });
+          } catch {}
+          p.classList.add('done');
+          video.currentTime = 0;
+          video.play();
+        }, 350);
+      }
+    }, 120);
+  }
+</script>
+</body>
+</html>
